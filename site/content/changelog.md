@@ -7,6 +7,12 @@ description: What changed in vite-plugin-ngp, newest first, for people using it.
 
 What changed in vite-plugin-ngp, newest first, written for people using it. Every entry links to the page that documents it. Versions on npm, with the commits in each, are in the repo's [CHANGELOG.md](https://github.com/push-based/vite-plugin-ngp/blob/main/CHANGELOG.md) and its [GitHub releases](https://github.com/push-based/vite-plugin-ngp/releases). To follow it in a feed reader, subscribe to [changelog.xml](https://push-based.github.io/vite-plugin-ngp/changelog.xml).
 
+## 13 December 2026
+
+### Docs
+
+- [Migrating from Analog](migrating-from-analog) now swaps Analog's compiler and keeps the rest of Analog, where it used to take an app off Analog to plain Vite. In an Analog app, `ngp()` takes `angular()`'s place, `oxc: {}` turns Vite's TypeScript transform back on, and one `inline` line keeps `@analogjs/vitest-angular` working. File routes, page `load` functions, API routes, Markdown content, Nitro, prerendering and the specs stay as they are. That was checked on an Analog 3.1.0 app, including Markdown content and Analog's Vitest setup, which no one had tried with the plugin before. The specs-only path keeps Analog's setup file and `ng test` builder.
+
 ## 11 December 2026
 
 ### Builds
@@ -72,7 +78,7 @@ What changed in vite-plugin-ngp, newest first, written for people using it. Ever
 
 ### Docs
 
-- Migrating from Analog now starts with the common case: an Angular CLI app that uses Analog only to run its specs under Vitest. Swapping `angular()` for `ngp()` and inlining `@analogjs/vitest-angular` keeps Analog's setup file and `ng test` working, and `ng build` doesn't change. The section covers the two switches NgModule specs need, snapshots, Zone.js with `fakeAsync`, and dropping Analog entirely with a snapshot serializer of your own. It was run on an `ng new` app set up with `ng g @analogjs/vitest-angular:setup`, zoneless and with Zone.js. [Moving the specs off Analog](migrating-from-analog#moving-the-specs-off-analog)
+- Migrating from Analog now starts with the common case: an Angular CLI app that uses Analog only to run its specs under Vitest. Swapping `angular()` for `ngp()` and inlining `@analogjs/vitest-angular` keeps Analog's setup file and `ng test` working, and `ng build` doesn't change. The section covers the two switches NgModule specs need, snapshots, Zone.js with `fakeAsync`, and dropping Analog entirely with a snapshot serializer of your own. It was run on an `ng new` app set up with `ng g @analogjs/vitest-angular:setup`, zoneless and with Zone.js. [Moving the specs off Analog](migrating-from-analog#swapping-the-compiler-for-your-specs)
 - `fakeAsync` works under the plugin with Analog's Zone.js setup file, which the Testing page listed as not working. [Testing with Vitest](testing#limits)
 
 ## 6 December 2026

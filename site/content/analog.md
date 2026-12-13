@@ -1,13 +1,13 @@
 ---
 title: Coming from Analog
-description: How vite-plugin-ngp differs from Analog 3, its compile paths and its ngp mode, how to keep Analog's routes on this compiler, and what to change to leave Analog.
+description: How vite-plugin-ngp differs from Analog 3, its compile paths and its ngp mode, and how to keep Analog's routes and server with this plugin as the compiler.
 ---
 
 # Coming from Analog
 
-You have an Analog app, or you're choosing between Analog and this plugin, and you want to know what changes if you pick vite-plugin-ngp. This page sets the two setups side by side. It compares Analog's own ngp mode with this plugin, and shows how to keep Analog's file routes and API routes with this plugin as the compiler. To leave Analog entirely, [Migrating from Analog](migrating-from-analog) has the steps.
+You have an Analog app, or you're choosing between Analog and this plugin, and you want to know what changes if you pick vite-plugin-ngp. This page sets the two setups side by side. It compares Analog's own ngp mode with this plugin, and shows how to keep Analog's file routes and API routes with this plugin as the compiler. [Migrating from Analog](migrating-from-analog) has the steps to swap the compiler.
 
-The short answer: Analog is a meta-framework with a compiler inside, and vite-plugin-ngp is only a compiler. It replaces Analog's `angular()` and nothing else. Analog 3 can run ngp too, as an experimental option. The two differ in how they drive ngp: this plugin analyzes each file when Vite asks for it and type-checks in another process; Analog's ngp mode analyzes the whole program at startup and type-checks each module inside its transform.
+The short answer: Analog is a meta-framework with a compiler inside, and vite-plugin-ngp is only a compiler. It replaces Analog's `angular()` and nothing else, so the rest of Analog keeps working on top of it. Analog 3 can run ngp too, as an experimental option. The two differ in how they drive ngp: this plugin analyzes each file when Vite asks for it and type-checks in another process; Analog's ngp mode analyzes the whole program at startup and type-checks each module inside its transform.
 
 Everything about Analog here was read in its source at [`2c8d0da`](https://github.com/analogjs/analog/tree/2c8d0dabd037dc189636f6f1795171ac59ace518), the commit `@analogjs/*` 3.0.1 was published from on 30 November 2026. The runs were done on 4 December 2026, on macOS with Node 26.12.1, Angular 22.3.2, Vite 8.4.1 and vite-plugin-ngp 0.4.4, on an app from `npx create-analog@3.0.1 --template latest`. Analog releases often, so check its [changelog](https://github.com/analogjs/analog/blob/main/CHANGELOG.md) for what moved since.
 
@@ -74,7 +74,7 @@ Two of these rows decide most of the difference you'd feel.
 
 ## Keeping Analog's routes with this plugin
 
-If you want Analog's file routes, API routes and Nitro server but this plugin's compiler, swap `angular()` for `ngp()` and add `oxc: {}`:
+You don't have to choose between Analog's platform and this plugin's compiler. Swap `angular()` for `ngp()` and add `oxc: {}`, and Analog's file routes, page `load` functions, API routes, Markdown content, Nitro and Vitest setup keep working:
 
 ```ts title="vite.config.ts"
 import {defineConfig} from 'vite';
@@ -90,22 +90,7 @@ export default defineConfig({
 });
 ```
 
-**Why `oxc: {}`.** `analog()` excludes every `.ts` file from Vite's own TypeScript transform, because Analog's compiler returns JavaScript ([source](https://github.com/analogjs/analog/blob/2c8d0dabd037dc189636f6f1795171ac59ace518/packages/platform/src/lib/deps-plugin.ts#L25-L50)). This plugin returns TypeScript and leaves stripping the types to Vite. Without `oxc: {}`, `vite build` still works, but the dev server's server rendering fails on the first component with `Parse failure: Expected ';' but found ':'`. Analog keeps any transform setting in your config, and its source comment says to set one when you run another compiler.
-
-**What was checked**, on the scaffolded app with this config:
-
-- `vite build` passes, with the plugin's type-check, and writes Analog's Nitro server. The prerendered `/` and a server-rendered `/about` hydrate in Chrome with no console errors, and the API route `/api/v1/hello` answers.
-- In the dev server, `/` renders, a new `src/app/pages/about.page.ts` becomes the `/about` route, and the API route answers.
-- A template edit updated the page in place in 62 ms. The counter kept its value, and the page didn't reload.
-- A type error in a page file shows in the dev server's terminal and fails `vite build`, though no import reaches page files: Analog loads them with `import.meta.glob`. The plugin type-checks every file your tsconfig includes, and Analog's `tsconfig.app.json` includes `src/app/pages/**/*.page.ts`.
-
-**What wasn't**: Markdown content, Analog's Vitest setup, its i18n, typed routes, deployment presets other than the default Node server, pages in workspace libraries (`additionalPagesDirs`), and anything with `@analogjs/vitest-angular`. Treat those as unknown, and [tell us](https://github.com/push-based/vite-plugin-ngp/issues) what you find.
-
-**What you give up** next to Analog's own compiler: plugins that register with `angular()`'s API, like `@analogjs/tsrx-angular`'s source format, don't see this plugin. And this plugin's own [`ssr`](configuration#ssr) option stays off, because Nitro renders the pages.
-
-## Leaving Analog entirely
-
-If Analog only runs your specs under Vitest, while `ng build` builds the app, [Moving the specs off Analog](migrating-from-analog#moving-the-specs-off-analog) changes one config file and leaves the build alone. To drop Analog from a whole app and keep a plain Vite app, with the Angular Router, `@angular/ssr` and Express, follow [Migrating a whole Analog app](migrating-from-analog#migrating-a-whole-analog-app). It takes an Analog app through ten steps, from the packages to the specs, with a check after each. The page also lists what each Analog feature and each `angular()` option becomes, and what has no replacement.
+[Migrating from Analog](migrating-from-analog) has the steps, why each line is there, what was checked on Analog 3.1.0 and what wasn't, and what you give up next to Analog's own compiler. It covers an Angular CLI app that uses Analog only to run its specs, too.
 
 ## Where this page is weak
 

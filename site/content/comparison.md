@@ -104,7 +104,7 @@ This is where vite-plugin-ngp loses, plainly.
 ## Which one to pick
 
 - **You ship an Angular app today and need it to keep working:** the Angular CLI. Nothing here replaces it yet.
-- **You need Vite's plugin ecosystem, file-based routing or a meta-framework in production:** Analog. Set `disableTypeChecking: false` on `angular()`, because neither it nor `@analogjs/platform` type-checks by default any more. If you want its routes with this plugin's compiler, see [Coming from Analog](analog#keeping-analogs-routes-with-this-plugin).
+- **You need Vite's plugin ecosystem, file-based routing or a meta-framework in production:** Analog. Set `disableTypeChecking: false` on `angular()`, because neither it nor `@analogjs/platform` type-checks by default any more. If you want its routes with this plugin's compiler, swap `angular()` for `ngp()`: [Migrating from Analog](migrating-from-analog) has the steps.
 - **You want the fastest builds and can live without template type-checking and with a compiler that isn't Angular's:** `@oxc-angular/vite`, knowing its maintainers call it experimental.
 - **You want per-module compilation with Angular's own compiler and type-checking, and can stay on Angular 22.3 until a plugin release moves:** vite-plugin-ngp. ngp itself is still a prototype, and [Status and limits](status) lists what the plugin can't do yet.
 
