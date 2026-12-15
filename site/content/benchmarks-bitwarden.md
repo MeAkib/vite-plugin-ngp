@@ -17,7 +17,7 @@ description: How the benchmark runs Bitwarden's web vault: its commit, the webpa
 | The page measured | The log-in page, where a signed-out visitor lands |
 | Specs | Jest: 964 of 1,001 spec files in scope |
 | Backend | A stub for the server config the app asks for |
-| Measured in | [48198245717](https://github.com/push-based/vite-plugin-ngp/actions/runs/48198245717) on an AMD EPYC 9V74, [48229480644](https://github.com/push-based/vite-plugin-ngp/actions/runs/48229480644) on an Intel Xeon 6975P-C for the specs, cold, [48229493096](https://github.com/push-based/vite-plugin-ngp/actions/runs/48229493096) on an AMD EPYC 9V45 for the specs, warm |
+| Measured in | [49519756672](https://github.com/push-based/vite-plugin-ngp/actions/runs/49519756672) on an AMD EPYC 9V74, [48229480644](https://github.com/push-based/vite-plugin-ngp/actions/runs/48229480644) on an Intel Xeon 6975P-C for the specs, cold, [48229493096](https://github.com/push-based/vite-plugin-ngp/actions/runs/48229493096) on an AMD EPYC 9V45 for the specs, warm |
 
 ## The files
 
@@ -106,4 +106,4 @@ The plugin's side is one Vitest project over the same 26 Jest projects ([`vitest
 - **A `.ts` edit**, for the reason above.
 - **A template edit in place.** With HMR off, every edit reloads the page under both tools, so the edit series measures a workaround, not the plugin's edit path.
 
-A result that was measured and isn't published yet is listed in the note at the top of [Benchmarks on real apps](benchmarks), with the reason.
+A result that was measured and isn't published is listed under [What isn't on this page](benchmarks#what-isnt-on-this-page), with the reason.

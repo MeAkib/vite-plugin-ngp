@@ -233,10 +233,15 @@ async function editSeries(app, tool) {
     opened = await openApp(browser, url, app.gate, {markers: onMarker, ignoreHttp: app.ignoreHttp});
     await sleep(1000);
     const page = opened.page;
+    // A page that's stuck answers nothing, and Puppeteer waits 3 minutes for each call. So a try
+    // gets 10 seconds and all of them together a minute, or one stuck page holds the whole job.
     const timeOrigin = async () => {
-      for (let i = 0; i < 200; i++) {
+      const read = async () => ((await gateHolds(page, app.gate)) ? page.evaluate(() => performance.timeOrigin) : null);
+      const deadline = Date.now() + 60_000;
+      while (Date.now() < deadline) {
         try {
-          if (await gateHolds(page, app.gate)) return await page.evaluate(() => performance.timeOrigin);
+          const origin = await Promise.race([read(), sleep(10_000, null, {ref: false})]);
+          if (origin) return origin;
         } catch {}
         await sleep(25);
       }
@@ -320,7 +325,7 @@ async function editSeries(app, tool) {
 const TYPECHECK = {
   // vite-plugin-ngp logs a check when its result changes: the error, then "no errors".
   ngp: {clean: /type-check: no errors/},
-  'ngp-tsrs': {clean: /type-check: no errors/},
+  'ngp-tsgo': {clean: /type-check: no errors/},
   // The CLI rebuilds with type-checking; a clean rebuild ends with this line. Nx runs the CLI.
   cli: {clean: /Application bundle generation complete/},
   nx: {clean: /Application bundle generation complete/},
@@ -564,8 +569,9 @@ try {
         // runner at all: Nx's dev server on Ever Gauzy needs more memory than a runner has.
         // `cli.ciSkip` is the app's own tool's; a top-level `ciSkip` is both tools', for a
         // comparison that has nothing to compare with once one side can't run.
-        const ciSkip = (tool) =>
-          process.env['GITHUB_ACTIONS'] ? (app.pin?.ciSkip?.[metric] ?? (tool.id !== 'ngp' ? app.pin?.cli?.ciSkip?.[metric] : null)) : null;
+        // `typecheck` runs in a dev server, so what keeps a tool's dev server off CI keeps it off too.
+        const skipIn = (reasons) => reasons?.[metric] ?? (metric === 'typecheck' ? reasons?.['dev-cold'] : undefined);
+        const ciSkip = (tool) => (process.env['GITHUB_ACTIONS'] ? (skipIn(app.pin?.ciSkip) ?? (tool.id !== 'ngp' ? skipIn(app.pin?.cli?.ciSkip) : null)) : null);
         const runnable = active.filter((tool) => {
           const why = ciSkip(tool);
           if (!why) return true;
