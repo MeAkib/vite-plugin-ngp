@@ -9,6 +9,10 @@ What changed in vite-plugin-ngp, newest first, written for people using it. Ever
 
 ## 21 December 2026
 
+### Fixes
+
+- The plugin finds Angular libraries that a project's `package.json` lists under `peerDependencies`. In a monorepo whose projects list nothing else, NgRx and the like weren't inlined under Vitest or bundled on the server, so Node loaded them unlinked. [#39](https://github.com/push-based/vite-plugin-ngp/issues/39), [Testing with Vitest](testing#what-the-plugin-does-under-vitest)
+
 ### Builds
 
 - `vite build` now analyzes its program ahead of its transforms, on the analyzer's own threads, instead of one file at a time on Node's main thread. On a 4-core GitHub runner the 5,000-component generated app built in 23.5 s against 25.1 s without it, with `typeCheck: false`, and in 31.0 s against 32.1 s type-checked, for about 0.1 GB more memory; at 1,000 components the difference is inside the noise. Native engine, four or more cores, `vite build` without `--watch`. [How it works](how-it-works#compiling-one-module)
