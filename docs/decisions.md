@@ -1533,3 +1533,27 @@ A table at the top answers "what does it change" before any scrolling. A list un
 **Cost.** About 0.1 GB of peak memory at 5,000 components. The gain is small, and at 1,000 components it's inside the noise. The pass runs the native engine on its own threads while Node calls into it, which the plugin never did before: a deadlock or an abort in there would take the build with it, and the tests can only show it didn't happen. A pass nobody waits for keeps the process alive until it ends, so a build that fails on its first module exits up to the pass's length later, under a second for 5,000 components on a laptop. A transform whose code differs from the file on disk, because another plugin changed it, cancels the pass for the whole build, and the gain goes with it, silently. The four-core floor is a guess at where the gain stops: nothing was measured between one core and four.
 
 **Revisit when** a build hangs or aborts with the pass on (take it out first, ask second), ngp's `getMetadataForFile` stops blocking Node's thread, or someone measures it on a two-core runner.
+
+## 118. Keep only runner runs in `bench/results/`, and no laptop run's numbers in the docs
+
+*21 December 2026. Supersedes the part of 113 that kept the October files.*
+
+**Decision.** `bench/results/` holds runs from GitHub's runners only. The 25 result files of the laptop runs, 16 to 18 October and 2 December 2026, are deleted, and the docs quote no number from them. A passage that quoted one now gives the runner's figure, or says what happens without a figure. Earlier decisions that cite one of those files by name stay as written; the files are in git history up to commit `d492f8c0`.
+
+**Why.** Since decision 113 no page shows a laptop run, so the files backed nothing a reader could see. The laptops were doing other work during those runs and were two different machines, so their numbers compare with nothing else in the folder. A file that sits beside the published runs invites someone to read it as one of them.
+
+**Cost.** A few things were only ever measured on a laptop and now have no number: how much later Vite's watcher reports some writes on macOS, how much sooner a dev server starts with its first check waiting for an idle server, and how much memory Nx needs to build Ever Gauzy. The before-and-after runs behind decisions 48 and 53 can't be reprinted with `report.mjs` without checking the files out of history.
+
+**Revisit when** one of those gaps matters enough to measure it on a runner; a macOS runner would answer the watcher's.
+
+## 119. Keep the plugin's own paths in Vite's spelling, from where they're resolved
+
+*22 December 2026*
+
+**Decision.** Adds to [decision 97](#97-on-windows-hand-the-analyzer-its-own-spelling-of-every-path-and-take-vites-back), which made the analyzer's paths look like Vite's. The paths the plugin works out for itself now do too: the entries, both sides of `fileReplacements`, i18n's translation files, and the paths Vitest's watcher reports. Each goes through `vitePath` (`windows-paths.ts`, moved there from `compiler.ts`) where it's resolved, so every comparison after that is between two strings in one spelling. `bundleStats` takes the entries as they come instead of resolving them again. CI's `windows` job runs `build-options.test.mjs`, `polyfills.test.mjs` and `i18n.test.mjs` as well, eleven files in all.
+
+**Why.** `path.resolve` returns `D:\app\src\main.ts` on Windows, and Vite's ids are `D:/app/src/main.ts`. The plugin compared them as strings, so on Windows `fileReplacements` replaced nothing, no entry got its polyfills or i18n's prelude, and a `bundle` budget named after an entry missed its chunk ([#249](https://github.com/push-based/vite-plugin-ngp/issues/249)). Those were three of the twelve test files decision 97 left failing. Converting once, where a path comes in, is the rule decision 97 follows for the analyzer; converting at each comparison would leave the next one to whoever adds it. Vitest's watcher had to change with the rest: its backslash paths matched the old replacement map only because both sides had the same wrong spelling.
+
+**Cost.** One string replacement per path, when the config is resolved or a watched file changes; on macOS and Linux, one comparison. The rule only holds where someone applies it: a new path the plugin resolves and compares with an id has to go through `vitePath` too, and nothing checks that. The three test files passed on `windows-latest` in a CI run on a fork, once. Nine of decision 97's twelve still fail there, `@angular/ssr`'s among them, and weren't read for this.
+
+**Revisit when** the other nine files are read, which may turn up more of the same, or when Vite exports a helper that does what `vitePath` does: its `normalizePath` doesn't resolve a relative path.
