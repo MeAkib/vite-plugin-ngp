@@ -7,6 +7,12 @@ description: What changed in vite-plugin-ngp, newest first, for people using it.
 
 What changed in vite-plugin-ngp, newest first, written for people using it. Every entry links to the page that documents it. Versions on npm, with the commits in each, are in the repo's [CHANGELOG.md](https://github.com/push-based/vite-plugin-ngp/blob/main/CHANGELOG.md) and its [GitHub releases](https://github.com/push-based/vite-plugin-ngp/releases). To follow it in a feed reader, subscribe to [changelog.xml](https://push-based.github.io/vite-plugin-ngp/changelog.xml).
 
+## 23 December 2026
+
+### Fixes
+
+- A `styleUrl` or `styleUrls` entry that names a missing file fails with `NG2008: Could not find stylesheet file`, as under `ng build`. The dev server served the component unstyled with no error, and `vite build` failed on an import of the file with the plugin's internal query in it. See [Troubleshooting](troubleshooting#styles-missing)
+
 ## 22 December 2026
 
 ### Fixes
