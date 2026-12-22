@@ -1534,7 +1534,19 @@ A table at the top answers "what does it change" before any scrolling. A list un
 
 **Revisit when** a build hangs or aborts with the pass on (take it out first, ask second), ngp's `getMetadataForFile` stops blocking Node's thread, or someone measures it on a two-core runner.
 
-## 118. Keep the plugin's own paths in Vite's spelling, from where they're resolved
+## 118. Keep only runner runs in `bench/results/`, and no laptop run's numbers in the docs
+
+*21 December 2026. Supersedes the part of 113 that kept the October files.*
+
+**Decision.** `bench/results/` holds runs from GitHub's runners only. The 25 result files of the laptop runs, 16 to 18 October and 2 December 2026, are deleted, and the docs quote no number from them. A passage that quoted one now gives the runner's figure, or says what happens without a figure. Earlier decisions that cite one of those files by name stay as written; the files are in git history up to commit `d492f8c0`.
+
+**Why.** Since decision 113 no page shows a laptop run, so the files backed nothing a reader could see. The laptops were doing other work during those runs and were two different machines, so their numbers compare with nothing else in the folder. A file that sits beside the published runs invites someone to read it as one of them.
+
+**Cost.** A few things were only ever measured on a laptop and now have no number: how much later Vite's watcher reports some writes on macOS, how much sooner a dev server starts with its first check waiting for an idle server, and how much memory Nx needs to build Ever Gauzy. The before-and-after runs behind decisions 48 and 53 can't be reprinted with `report.mjs` without checking the files out of history.
+
+**Revisit when** one of those gaps matters enough to measure it on a runner; a macOS runner would answer the watcher's.
+
+## 119. Keep the plugin's own paths in Vite's spelling, from where they're resolved
 
 *22 December 2026*
 
