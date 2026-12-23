@@ -116,7 +116,10 @@ async function compiledAndUpdate(config, {compileForServerFirst = false} = {}) {
     await until(async () => updates.length > 0 && (update = await fetchUpdate(server, updates.at(-1))).includes('After'));
     assert.match(update, /After/, 'expected the template edit to update the component in place');
     if (compileForServerFirst) {
-      const again = (await server.environments.ssr.transformRequest('/src/app.ts')).code;
+      // The server's compiler gets the edit after the browser's, so its first answer can still be
+      // the module from before the edit, with no compile at all.
+      let again = '';
+      await until(async () => (again = (await server.environments.ssr.transformRequest('/src/app.ts')).code).includes('After'));
       assert.match(again, /After/, 'expected the server to compile the edit');
       update = await fetchUpdate(server, updates.at(-1));
     }
