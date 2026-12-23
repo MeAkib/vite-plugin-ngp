@@ -588,8 +588,12 @@ function compilerPlugin(
     if (!(TS_MODULE.test(file) || file.endsWith('.html')) || compilers.size === 0 || replacements.byFile.has(file)) {
       return;
     }
-    // Read synchronously, so the update is queued before Vitest's debounced rerun transforms.
-    const content = fs.readFileSync(file, 'utf8');
+    // Read synchronously, so the update is queued before Vitest's debounced rerun transforms. An
+    // empty read may be a save caught halfway: saving empties the file, then writes it, and the
+    // watcher can report the first step and drop the second, as it does within 50 ms on Linux. So
+    // the update waits for the write, the way Vite's `read()` does, from its place in the queue.
+    const read = fs.readFileSync(file, 'utf8');
+    const content = read === '' ? readWritten(file).then((text) => text ?? '') : read;
     let owner: string | null = null;
     for (const [consumer, compiler] of compilers) {
       const ngp = await compiler;
@@ -1083,11 +1087,15 @@ function compilerPlugin(
           const what = result?.cached ? 'reused' : result ? 'compiled' : 'unchanged';
           process.stderr.write(`vite-plugin-ngp ${what} ${path.relative(config.root, file)} (${ms} ms)\n`);
         }
-        // Freshly compiled code already contains any pending template update.
-        const prefix = decodeURIComponent(ngp.componentId(file, ''));
-        for (const componentId of componentUpdates.keys()) {
-          if (componentId.startsWith(prefix)) {
-            componentUpdates.delete(componentId);
+        // Freshly compiled code already contains any pending template update. Only the browser's
+        // does: a server compile has no HMR code, and the browser may not have fetched its update
+        // yet (#258).
+        if (this.environment.config.consumer === 'client') {
+          const prefix = decodeURIComponent(ngp.componentId(file, ''));
+          for (const componentId of componentUpdates.keys()) {
+            if (componentId.startsWith(prefix)) {
+              componentUpdates.delete(componentId);
+            }
           }
         }
         if (!result) {
