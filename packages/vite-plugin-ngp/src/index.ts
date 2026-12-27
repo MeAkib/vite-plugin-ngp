@@ -3,6 +3,7 @@ import {isBuiltin} from 'node:module';
 import {availableParallelism} from 'node:os';
 import * as path from 'node:path';
 import {
+  isCSSRequest,
   isRunnableDevEnvironment,
   transformWithOxc,
   type DepOptimizationOptions,
@@ -1304,7 +1305,7 @@ function compilerPlugin(
         // as a page. A node for the template that Vite has never transformed stops update
         // propagation without a reload, which is what "handled" means here.
         const url = '/' + path.relative(config.root, file).split(path.sep).join('/');
-        return [await graph.ensureEntryFromUrl(url, false)];
+        return [await graph.ensureEntryFromUrl(url, false), ...scanningStylesheets(graph, file)];
       }
 
       if (TS_MODULE.test(file) && hmr && this.environment.name === 'client') {
@@ -1322,7 +1323,7 @@ function compilerPlugin(
         }
         if (inPlace) {
           // For a .ts file, no modules means handled.
-          return [];
+          return scanningStylesheets(graph, file);
         }
       }
 
@@ -1560,6 +1561,17 @@ function optimizerPlugin(api: CompilerApi): Plugin {
  * Vite picked itself. Vite's include, for a new file, every module whose import of it failed to
  * resolve before. With nothing stale, returns undefined and leaves Vite's choice alone.
  */
+/**
+ * The stylesheets that list `file` as a dependency, as Tailwind does with every file it scans for
+ * class names: Vite makes each such file an import of the stylesheet. An in-place update hands
+ * Vite its own modules instead of the ones it was given, so these go with them, or a class used
+ * for the first time gets no style until a reload. Vite updates a stylesheet without a reload.
+ */
+function scanningStylesheets(graph: EnvironmentModuleGraph, file: string): EnvironmentModuleNode[] {
+  const importers = [...(graph.getModulesByFile(file) ?? [])].flatMap((mod) => [...mod.importers]);
+  return [...new Set(importers.filter((mod) => isCSSRequest(mod.url)))];
+}
+
 function invalidateAll(
   graph: EnvironmentModuleGraph,
   stale: EnvironmentModuleNode[],

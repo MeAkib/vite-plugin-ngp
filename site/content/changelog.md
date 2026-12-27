@@ -37,6 +37,7 @@ What changed in vite-plugin-ngp, newest first, written for people using it. Ever
 
 ### Fixes
 
+- In the dev server, a Tailwind class used for the first time in a template gets its CSS when you save, with `@tailwindcss/vite` or `@tailwindcss/postcss`. The template updated in place, but the stylesheet Tailwind builds from it didn't, so the element had the class and no style until a reload. [#282](https://github.com/push-based/vite-plugin-ngp/issues/282), [Component HMR](how-it-works#component-hmr)
 - The build's type-check no longer fails with `TS5069` when your tsconfig sets `declarationMap`, `declarationDir` or `isolatedDeclarations`. The check turns `declaration` off, which TypeScript doesn't allow next to those three, so it now turns them off too. [Type-checking](type-checking)
 
 ### Docs

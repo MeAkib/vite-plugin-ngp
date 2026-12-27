@@ -33,6 +33,10 @@ export class App {
 `;
 const TEMPLATE = (field, text = 'Count') => `<p>${text}: {{ ${field}() }}</p>\n`;
 const BADGE = "import {Component} from '@angular/core';\n\n@Component({selector: 'app-badge', templateUrl: './badge.html'})\nexport class Badge {}\n";
+const CARD = "import {Component} from '@angular/core';\n\n@Component({selector: 'app-card', templateUrl: './card.html'})\nexport class Card {}\n";
+const INLINE = (cls) => `import {Component} from '@angular/core';\n\n@Component({selector: 'app-inline', template: '<p class="${cls}">inline</p>'})\nexport class Inline {}\n`;
+/** The files `scanned.css` lists as its dependencies. */
+const SCANNED = ['card.html', 'inline.ts'];
 
 let root;
 let server;
@@ -71,6 +75,10 @@ before(async () => {
   await fs.writeFile(path.join(root, 'src/badge.ts'), BADGE);
   await fs.writeFile(path.join(root, 'src/badge.html'), '<b>one</b>\n');
   await fs.writeFile(path.join(root, 'src/lazy.ts'), "import {Badge} from './badge';\n\nexport const lazy = Badge;\n");
+  await fs.writeFile(path.join(root, 'src/card.ts'), CARD);
+  await fs.writeFile(path.join(root, 'src/card.html'), '<p>card</p>\n');
+  await fs.writeFile(path.join(root, 'src/inline.ts'), INLINE('a'));
+  await fs.writeFile(path.join(root, 'src/scanned.css'), 'p {}\n');
 
   server = await createServer({
     root,
@@ -79,11 +87,11 @@ before(async () => {
     logLevel: 'silent',
     // No type-check: nothing here looks at it, and it would run tsgo on every core 300 ms after
     // each edit, next to the watcher and the timings this suite checks.
-    plugins: [ngp({toolchain, typeCheck: false})],
+    plugins: [ngp({toolchain, typeCheck: false}), scanner()],
     server: {middlewareMode: true, ws: false},
   });
   // Edits made before the watcher has seen the files would go unreported.
-  await until(() => ['app.html', 'badge.html'].every((f) => server.watcher.getWatched()[path.join(root, 'src')]?.includes(f)));
+  await until(() => ['app.html', 'badge.html', 'card.html'].every((f) => server.watcher.getWatched()[path.join(root, 'src')]?.includes(f)));
   const hot = server.environments.client.hot;
   const send = hot.send.bind(hot);
   hot.send = (payload, ...rest) => {
@@ -93,7 +101,28 @@ before(async () => {
   // Puts the component in the client's module graph, as a page load would.
   await server.environments.client.transformRequest('/src/app.ts');
   await server.environments.client.transformRequest('/src/badge.ts');
+  for (const url of ['/src/card.ts', '/src/inline.ts', '/src/scanned.css']) {
+    await server.environments.client.transformRequest(url);
+  }
 });
+
+/**
+ * Stands in for Tailwind, which lists every file it scans for class names as a dependency of the
+ * stylesheet, so the stylesheet is built again when one changes. Vite makes each an import of it.
+ */
+function scanner() {
+  return {
+    name: 'test:scanner',
+    transform(code, id) {
+      if (id.endsWith('/src/scanned.css')) {
+        for (const file of SCANNED) {
+          this.addWatchFile(path.join(root, 'src', file));
+        }
+        return code;
+      }
+    },
+  };
+}
 
 after(async () => {
   process.stderr.write = stderrWrite;
@@ -105,6 +134,8 @@ after(async () => {
 
 const updates = () => sent.filter((p) => p.type === 'custom' && p.event === 'angular:component-update');
 const reloads = () => sent.filter((p) => p.type === 'full-reload');
+/** The modules Vite itself updated, by path. */
+const viteUpdates = () => sent.filter((p) => p.type === 'update').flatMap((p) => p.updates.map((u) => u.path));
 /** How long the plugin's last template update waited for the rest of its save, from its log. */
 function lastWait() {
   const line = logged.findLast((l) => l.startsWith('vite-plugin-ngp hmr '));
@@ -176,6 +207,26 @@ test('a module the page imports after an in-place update imports the same copy o
   assert.doesNotMatch(lazy, /badge\.ts\?t=/);
   // A full load still gets the edit.
   assert.match((await server.environments.client.transformRequest('/src/badge.ts')).code, /two/);
+});
+
+test('a template edit updates in place, and a stylesheet that scans the template too', async () => {
+  sent = [];
+  await write('card.html', '<p class="p-8">card</p>\n');
+  await settle(() => updates().length > 0 && viteUpdates().length > 0);
+  assert.deepEqual(updates().map((p) => decodeURIComponent(p.data.id)), ['src/card.ts@Card']);
+  // Tailwind builds its CSS from the class names in the files it scans: without this the new
+  // class has no style until a reload (issue 282).
+  assert.deepEqual(viteUpdates(), ['/src/scanned.css']);
+  assert.equal(reloads().length, 0);
+});
+
+test('an inline template edit updates in place, and a stylesheet that scans the file too', async () => {
+  sent = [];
+  await write('inline.ts', INLINE('p-8'));
+  await settle(() => updates().length > 0 && viteUpdates().length > 0);
+  assert.deepEqual(updates().map((p) => decodeURIComponent(p.data.id)), ['src/inline.ts@Inline']);
+  assert.deepEqual(viteUpdates(), ['/src/scanned.css']);
+  assert.equal(reloads().length, 0);
 });
 
 test('a template written just before its class reloads once, with no update', async () => {
