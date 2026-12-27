@@ -31,6 +31,7 @@ What changed in vite-plugin-ngp, newest first, written for people using it. Ever
 
 ### Fixes
 
+- In the dev server, a lazy route opened after a template edit no longer loads a second copy of the edited component. The page logged NG0912, and later edits showed on one route only, until a reload. [#281](https://github.com/push-based/vite-plugin-ngp/issues/281), [Component HMR](how-it-works#component-hmr)
 - The build's type-check no longer fails with `TS5069` when your tsconfig sets `declarationMap`, `declarationDir` or `isolatedDeclarations`. The check turns `declaration` off, which TypeScript doesn't allow next to those three, so it now turns them off too. [Type-checking](type-checking)
 
 ### Docs
