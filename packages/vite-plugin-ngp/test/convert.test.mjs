@@ -2125,7 +2125,8 @@ test('build: an option without a place in a Vite config stops the project, and n
   const cases = [
     [{scripts: ['src/legacy.js']}, /app: `build`: its script src\/legacy\.js isn't a file of the workspace/],
     [{loader: {'.svg': 'text'}}, /`loader` says how files of an extension load/],
-    [{serviceWorker: 'ngsw-config.json'}, /it builds a service worker \(`serviceWorker`\)/],
+    [{serviceWorker: 'missing.json'}, /it builds a service worker from missing\.json, which isn't a file of the workspace/],
+    [{serviceWorker: 'src/index.html'}, /it builds a service worker from src\/index\.html, which isn't JSON/],
     [{subresourceIntegrity: true}, /`subresourceIntegrity` is on/],
     [{security: {autoCsp: true}}, /`security\.autoCsp` is on/],
     [{index: false}, /`index` is off, and Vite builds an app from its index\.html/],
@@ -2183,6 +2184,33 @@ test('build: what a Vite config has no line for is named, and the project is con
     assert.equal(report.converted, 1, report.lines.join('\n'));
     assert.match(report.lines.join('\n'), note);
     assert.ok(host.isFile('vite.config.mts'));
+  }
+});
+
+test('build: `serviceWorker` names the same ngsw-config.json, in each configuration that sets it', () => {
+  const ngsw = {index: '/index.html', assetGroups: [{name: 'app', resources: {files: ['/index.html', '/*.css', '/*.js']}}]};
+  const host = ngApp({
+    root: 'projects/app',
+    configurations: {production: {serviceWorker: 'projects/app/ngsw-config.json'}, development: {}},
+    files: {'projects/app/ngsw-config.json': ngsw},
+  });
+  const report = build(host, 'angular');
+  assert.equal(report.converted, 1, report.lines.join('\n'));
+  // The CLI's default config lists the scripts and styles at the root, where Vite doesn't put them.
+  assert.match(report.lines.join('\n'), /projects\/app\/ngsw-config\.json lists `\/\*\.css` and `\/\*\.js`, which match nothing Vite builds: Vite puts scripts and styles in assets\/\. Make them `\/assets\/\*\.css` and `\/assets\/\*\.js`/);
+  const text = host.read('projects/app/vite.config.mts');
+  // Relative to Vite's root, which is the project's folder.
+  assert.equal(viteConfig(text, 'production', '/ws/projects/app').plugins.serviceWorker, 'ngsw-config.json');
+  assert.equal(viteConfig(text, 'development', '/ws/projects/app').plugins.serviceWorker, false);
+
+  // browser-esbuild's `true` reads `ngswConfigPath`, else ngsw-config.json in the project's folder.
+  for (const [options, file] of [[{serviceWorker: true, ngswConfigPath: 'config/ngsw.json'}, 'config/ngsw.json'], [{serviceWorker: true}, 'ngsw-config.json']]) {
+    const esbuild = ngApp({options, configurations: {production: {}}, files: {[file]: {index: '/index.html', assetGroups: []}}});
+    esbuild.write('angular.json', esbuild.read('angular.json').replace('@angular/build:application', '@angular-devkit/build-angular:browser-esbuild').replace('"browser":', '"main":'));
+    const converted = build(esbuild, 'angular');
+    assert.equal(converted.converted, 1, converted.lines.join('\n'));
+    assert.doesNotMatch(converted.lines.join('\n'), /match nothing Vite builds/);
+    assert.equal(viteConfig(esbuild.read('vite.config.mts')).plugins.serviceWorker, file);
   }
 });
 
