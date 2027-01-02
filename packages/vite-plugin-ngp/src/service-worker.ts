@@ -76,7 +76,7 @@ export function serviceWorkerPlugin(configFile: string, ssr: boolean, i18n: () =
 
     writeBundle: {
       order: 'post',
-      async handler(output) {
+      async handler(output, bundle) {
         const environment = this.environment;
         const browser = environment.name === 'client';
         if (!(browser || (ssr && environment.name === 'ssr')) || !output.dir) {
@@ -90,10 +90,14 @@ export function serviceWorkerPlugin(configFile: string, ssr: boolean, i18n: () =
         const {Generator, workerDir} = await serviceWorker;
         const locales = i18n();
         const targets = locales
-          ? locales.folders.map((folder) => ({dir: path.join(outDir, folder), baseHref: joinBaseHref(locales.base, folder)}))
-          : [{dir: outDir, baseHref: joinBaseHref(base, '')}];
-        for (const {dir, baseHref} of targets) {
-          if (!fs.existsSync(path.join(dir, 'index.html'))) {
+          ? locales.folders.map((folder) => ({folder, dir: path.join(outDir, folder), baseHref: joinBaseHref(locales.base, folder)}))
+          : [{folder: '', dir: outDir, baseHref: joinBaseHref(base, '')}];
+        const assetsDir = (browser ? environment.config.build : clientBuild)?.assetsDir ?? 'assets';
+        for (const {folder, dir, baseHref} of targets) {
+          // The page this build wrote: in a folder the build doesn't empty, one on disk can be an
+          // earlier build's. The server build has no page of its own, so there the disk is asked.
+          const page = browser ? path.posix.join(folder, 'index.html') in bundle : fs.existsSync(path.join(dir, 'index.html'));
+          if (!page) {
             // After the server build there's nothing to add to a folder the browser build didn't
             // write this time. After the browser build the page has to be there: the worker
             // answers navigations with it.
@@ -112,6 +116,17 @@ export function serviceWorkerPlugin(configFile: string, ssr: boolean, i18n: () =
           // A locale at the root of the outDir (`subPath: ''`) has the other locales' folders
           // inside its own. They aren't its files: the CLI lists each locale's own output.
           const others = targets.filter((target) => target.dir !== dir).map((target) => target.dir);
+          // Left out whole, such a folder mustn't hold this locale's files too, and the one that
+          // does is where its scripts and styles go.
+          const shared = others.map((other) => path.relative(dir, other).split(path.sep).join('/')).find((inside) => inside !== '' && overlaps(inside, assetsDir));
+          if (shared !== undefined) {
+            throw new Error(
+              `[vite-plugin-ngp] serviceWorker: the locale folder ${shared} is also where the build puts the scripts and styles ` +
+                `of the locale in ${path.relative(root, dir) || 'the root of the output'} (build.assetsDir is ${assetsDir}). ` +
+                `Two locales' files would share a folder, and a manifest can't tell them apart. Give that locale another subPath.` +
+                seeTroubleshooting('service-worker-locale-folder'),
+            );
+          }
           const manifest = await new Generator(diskFilesystem(dir, others), baseHref).process({...ngswConfig, index});
           await fs.promises.writeFile(path.join(dir, 'ngsw.json'), JSON.stringify(manifest, null, 2));
           // The CLI copies the safety worker under both names: `worker-basic.min.js` is the one
@@ -127,6 +142,12 @@ export function serviceWorkerPlugin(configFile: string, ssr: boolean, i18n: () =
       },
     },
   };
+}
+
+/** Whether one of two folders, as paths with `/`, is the other or lies inside it. */
+function overlaps(a: string, b: string): boolean {
+  const [x, y] = [a.replace(/\/+$/, ''), b.replace(/\/+$/, '')];
+  return x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`);
 }
 
 /** The page the worker answers navigations with when the app renders on the server, as the CLI names it. */

@@ -160,6 +160,10 @@ A warning from `vite build`. An [`assets`](configuration#assets) entry matched a
 
 `vite build` stops after the browser build. The manifest names the page the worker answers navigations with, and the plugin sets it to `index.html`, as the CLI sets it to the build's page. A build whose input is another page, such as `home.html` in `build.rolldownOptions.input`, writes no `index.html`. Name the page `index.html`, or leave [`serviceWorker`](configuration#serviceworker) off for that build. [Configuration](configuration#serviceworker)
 
+### `serviceWorker: the locale folder ... is also where the build puts the scripts and styles` {#service-worker-locale-folder}
+
+`vite build` stops before it writes a manifest. With [`i18n`](configuration#i18n), one locale sits at the root of the output (`subPath: ''`) and another locale's `subPath` is the build's `assetsDir`, `assets` by default, or a folder inside it. That folder would hold the first locale's scripts and the second locale's whole app, and each locale's manifest lists its own files only. Give the second locale another `subPath`. [Configuration](configuration#serviceworker)
+
 ### `serviceWorker needs @angular/service-worker installed` {#service-worker-package}
 
 The plugin writes the manifest with the generator `@angular/service-worker` ships, and copies its worker scripts, so the package has to be installed in the app, at the same version as `@angular/core`: `npm install @angular/service-worker`. It's an optional peer, so installing the plugin doesn't add it. [Compatibility](compatibility#what-the-package-accepts)

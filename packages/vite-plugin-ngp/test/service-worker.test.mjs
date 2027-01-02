@@ -163,6 +163,13 @@ test('a locale at the root of the outDir lists its own files, not the other loca
   // Into the same folder: the root manifest is written before de's, whose old manifest is there.
   await build(root, {assets, i18n, serviceWorker: 'ngsw-config.json'}, {config: {build: {emptyOutDir: false}}});
   await check();
+
+  // A locale in the folder of the root locale's scripts: left out, it would take them along.
+  const shared = {sourceLocale: {code: 'en-US', subPath: ''}, locales: {de: {translation: 'src/locale/messages.de.xlf', subPath: 'assets'}}};
+  await assert.rejects(
+    build(root, {i18n: shared, serviceWorker: 'ngsw-config.json'}),
+    /serviceWorker: the locale folder assets is also where the build puts the scripts and styles of the locale in dist \(build\.assetsDir is assets\)/,
+  );
 });
 
 test('with ssr, the manifest lists the prerendered pages, and navigations get the page the browser build wrote', async () => {
@@ -254,11 +261,16 @@ test('the config file has to exist and hold an object, and the option a path or 
   await assert.rejects(build(root, {serviceWorker: 'ngsw-config.json'}), /ngsw-config\.json has to hold a JSON object/);
   // A build whose page isn't index.html has no page for the worker to answer navigations with.
   await fs.writeFile(path.join(root, 'ngsw-config.json'), JSON.stringify(ngswConfig));
+  // An index.html an earlier build left in a folder that isn't emptied doesn't count.
+  await build(root, {serviceWorker: 'ngsw-config.json'});
   await fs.rename(path.join(root, 'index.html'), path.join(root, 'home.html'));
-  await assert.rejects(
-    build(root, {serviceWorker: 'ngsw-config.json'}, {config: {build: {rolldownOptions: {input: path.join(root, 'home.html')}}}}),
-    /serviceWorker: the build wrote no index\.html into dist/,
-  );
+  for (const emptyOutDir of [false, true]) {
+    await assert.rejects(
+      build(root, {serviceWorker: 'ngsw-config.json'}, {config: {build: {emptyOutDir, rolldownOptions: {input: path.join(root, 'home.html')}}}}),
+      /serviceWorker: the build wrote no index\.html into dist/,
+      `emptyOutDir: ${emptyOutDir}`,
+    );
+  }
   await fs.rename(path.join(root, 'home.html'), path.join(root, 'index.html'));
   for (const value of [42, '', true]) {
     assert.throws(() => ngp({toolchain, serviceWorker: value}), /serviceWorker has to be the path to ngsw-config\.json, or false/);
