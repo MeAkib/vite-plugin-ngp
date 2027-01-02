@@ -156,11 +156,14 @@ async function loadServiceWorker(root: string): Promise<{Generator: GeneratorCla
 function diskFilesystem(base: string): GeneratorFilesystem {
   const list = async (dir: string): Promise<string[]> => {
     const files: string[] = [];
+    // The generator lists `/`, which arrives here as `base` with a separator at its end, so the
+    // two are compared as paths, not as strings.
+    const top = path.relative(base, dir) === '';
     for (const entry of await fs.promises.readdir(dir, {withFileTypes: true})) {
       const file = path.join(dir, entry.name);
       if (entry.isDirectory()) {
         files.push(...(await list(file)));
-      } else if (entry.isFile() && !(dir === base && WRITTEN.includes(entry.name))) {
+      } else if (entry.isFile() && !(top && WRITTEN.includes(entry.name))) {
         files.push('/' + path.relative(base, file).split(path.sep).join('/'));
       }
     }

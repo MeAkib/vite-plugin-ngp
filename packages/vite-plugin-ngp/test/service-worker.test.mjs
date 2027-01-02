@@ -45,13 +45,16 @@ const assets = [
   {glob: 'favicon.ico', input: 'src'},
 ];
 
-/** A copy of `fixture` with `ngsw-config.json` at Vite's root. Resolves to Vite's root. */
-async function fixture(name, label) {
+/** A copy of `fixture` with `config` as `ngsw-config.json` at Vite's root. Resolves to Vite's root. */
+async function fixture(name, label, config = ngswConfig) {
   const dir = await copyFixture(name, `service-worker-${label}`);
   const root = name === 'assets-app' ? path.join(dir, 'app') : dir;
-  await fs.writeFile(path.join(root, 'ngsw-config.json'), JSON.stringify(ngswConfig, null, 2));
+  await fs.writeFile(path.join(root, 'ngsw-config.json'), JSON.stringify(config, null, 2));
   return root;
 }
+
+/** A config whose one glob matches every file, the manifest and the worker scripts too. */
+const everything = {index: '/index.html', assetGroups: [{name: 'app', installMode: 'prefetch', resources: {files: ['/**']}}]};
 
 const sha1 = (bytes) => createHash('sha1').update(bytes).digest('hex');
 
@@ -153,6 +156,22 @@ test('with ssr, the manifest lists the prerendered pages, and navigations get th
   for (const name of ['ngsw.json', 'ngsw-worker.js', 'index.csr.html']) {
     await assert.rejects(fs.access(path.join(root, 'dist/server', name)), `nothing in dist/server: ${name}`);
   }
+});
+
+test('the manifest and the worker scripts are never listed, though they are on disk and a glob matches them', async () => {
+  // With ssr the manifest is written twice, and the second time the first one's files are there.
+  // Listed, `ngsw.json` would carry the hash of the manifest it replaces, and the worker stops
+  // installing at the first file whose hash is wrong.
+  const ssr = await fixture('angular-ssr-app', 'own-files-ssr', everything);
+  await build(ssr, {ssr: true, serviceWorker: 'ngsw-config.json'});
+  const manifest = await readManifest(path.join(ssr, 'dist/client'), '/');
+  assert.ok(Object.keys(manifest.hashTable).includes('/about/index.html'), 'the second manifest is the one on disk');
+
+  // The same in a folder the build doesn't empty.
+  const kept = await fixture('assets-app', 'own-files-kept', everything);
+  await build(kept, {serviceWorker: 'ngsw-config.json'});
+  await build(kept, {serviceWorker: 'ngsw-config.json'}, {config: {build: {emptyOutDir: false}}});
+  await readManifest(path.join(kept, 'dist'), '/');
 });
 
 test('vite build --watch writes the manifest again on each rebuild', async () => {
