@@ -3,6 +3,7 @@ import {isBuiltin} from 'node:module';
 import {availableParallelism} from 'node:os';
 import * as path from 'node:path';
 import {
+  isCSSRequest,
   isRunnableDevEnvironment,
   transformWithOxc,
   type DepOptimizationOptions,
@@ -707,10 +708,13 @@ function compilerPlugin(
       componentUpdates.set(decodeURIComponent(update.id), js.code);
     }
     spans?.lap('transform');
-    // Invalidate without reloading, so the next full load compiles the new code.
+    // Invalidate without reloading, so the next full load compiles the new code. Not as an HMR
+    // update: that gives the module a timestamp Vite writes into every later import of it, as
+    // `?t=`, and the page, which patched the copy it has, would run the file again under that URL
+    // when a lazy route first imports it. Two classes, and later edits reach only one.
     const graph = environment.moduleGraph;
     for (const mod of graph.getModulesByFile(tsFile) ?? []) {
-      graph.invalidateModule(mod, new Set(), timestamp, true);
+      graph.invalidateModule(mod);
     }
     for (const update of updates) {
       environment.hot.send({type: 'custom', event: 'angular:component-update', data: {id: update.id, timestamp}});
@@ -1319,7 +1323,7 @@ function compilerPlugin(
         // as a page. A node for the template that Vite has never transformed stops update
         // propagation without a reload, which is what "handled" means here.
         const url = '/' + path.relative(config.root, file).split(path.sep).join('/');
-        return [await graph.ensureEntryFromUrl(url, false)];
+        return [await graph.ensureEntryFromUrl(url, false), ...scanningStylesheets(graph, file)];
       }
 
       if (TS_MODULE.test(file) && hmr && this.environment.name === 'client') {
@@ -1337,7 +1341,7 @@ function compilerPlugin(
         }
         if (inPlace) {
           // For a .ts file, no modules means handled.
-          return [];
+          return scanningStylesheets(graph, file);
         }
       }
 
@@ -1568,6 +1572,21 @@ function optimizerPlugin(api: CompilerApi): Plugin {
       },
     },
   };
+}
+
+/**
+ * The stylesheets that list `file` as a dependency, as Tailwind does with every file it scans for
+ * class names: Vite makes each such file an import of the stylesheet. An in-place update hands
+ * Vite its own modules instead of the ones it was given, so these go with them, or a class used
+ * for the first time gets no style until a reload. Vite updates a stylesheet without a reload.
+ *
+ * A component's own stylesheet can be among them. The styles plugin's `hotUpdate` runs after this
+ * one, reloads that stylesheet's <link>s itself and takes it off the list, so Vite never sends its
+ * own update for it, which would drop the stylesheet's `ngcomp` query and its scoping.
+ */
+function scanningStylesheets(graph: EnvironmentModuleGraph, file: string): EnvironmentModuleNode[] {
+  const importers = [...(graph.getModulesByFile(file) ?? [])].flatMap((mod) => [...mod.importers]);
+  return [...new Set(importers.filter((mod) => isCSSRequest(mod.url)))];
 }
 
 /**

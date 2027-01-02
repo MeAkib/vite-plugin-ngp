@@ -7,6 +7,23 @@ description: What changed in vite-plugin-ngp, newest first, for people using it.
 
 What changed in vite-plugin-ngp, newest first, written for people using it. Every entry links to the page that documents it. Versions on npm, with the commits in each, are in the repo's [CHANGELOG.md](https://github.com/push-based/vite-plugin-ngp/blob/main/CHANGELOG.md) and its [GitHub releases](https://github.com/push-based/vite-plugin-ngp/releases). To follow it in a feed reader, subscribe to [changelog.xml](https://push-based.github.io/vite-plugin-ngp/changelog.xml).
 
+## 31 December 2026
+
+### Fixes
+
+- In the dev server, a lazy route opened after a template edit no longer loads a second copy of the edited component. The page logged NG0912, and later edits showed on one route only, until a reload. [#281](https://github.com/push-based/vite-plugin-ngp/issues/281), [Component HMR](how-it-works#component-hmr)
+- In the dev server, a Tailwind class used for the first time in a template gets its CSS when you save, with `@tailwindcss/vite` or `@tailwindcss/postcss`. The template updated in place, but the stylesheet Tailwind builds from it didn't, so the element had the class and no style until a reload. A component's own stylesheet that imports Tailwind's utilities is updated the same way. [#282](https://github.com/push-based/vite-plugin-ngp/issues/282), [Component HMR](how-it-works#component-hmr)
+- `vite build --watch` of a library builds again after an edit to a component's template, its `styleUrl` file or a Sass partial one of its styles imports, and writes the edit into the package. A template edit used to build again with the old template, and an edit to a stylesheet or a partial started no build at all. [#298](https://github.com/push-based/vite-plugin-ngp/issues/298), [Building a library](libraries#watch-mode)
+
+## 30 December 2026
+
+### This site
+
+- The home page now says what the plugin is for: the bridge between Angular and Vite, and nothing past that. It lists what the plugin does next to what it leaves to Angular, to Vite or to a meta-framework, and no longer describes the plugin as compiling one module at a time, which is how the dev server works today and not what the plugin is. Each benchmark card now shows the plugin's number over the other tool's, with the app it was measured on. The four-tool comparison is no longer on it. [Compared with alternatives](comparison) still has it.
+- The home page's setup section starts from the app you have, with a tab each for an Angular CLI app, an Nx workspace, an Analog app and no app yet. The Nx tab has the generator's command for one project, the targets it writes, and what was and wasn't checked. [Migrating inside an Nx workspace](nx)
+- The home page has the recording of the Angular Meets Vite livestream of 18 December 2026, with its chapters, and plays it in the page. It asks YouTube for nothing until you press play. [How it works](how-it-works)
+- The home page ends with ten questions, each a toggle with its answer: what ngp is, whether it's production ready, how it differs from Analog, which Angular it runs on, what happens when Angular publishes ngp, and where it's weak. [Status and limits](status#where-its-weakest)
+
 ## 28 December 2026
 
 ### Migrating
