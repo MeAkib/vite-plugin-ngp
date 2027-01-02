@@ -144,10 +144,14 @@ export function serviceWorkerPlugin(configFile: string, ssr: boolean, i18n: () =
   };
 }
 
-/** Whether one of two folders, as paths with `/`, is the other or lies inside it. */
+/**
+ * Whether one of two folders, as paths with `/`, is the other or lies inside it. However they're
+ * spelled: `./static`, `static/` and `static//js` are read as Vite reads them. The outDir itself
+ * (`''`, an `assetsDir` that puts the scripts at the root) overlaps nothing.
+ */
 function overlaps(a: string, b: string): boolean {
-  const [x, y] = [a.replace(/\/+$/, ''), b.replace(/\/+$/, '')];
-  return x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`);
+  const [x, y] = [a, b].map((folder) => path.posix.normalize(folder).replace(/\/+$/, '').replace(/^\.$/, ''));
+  return x !== '' && y !== '' && (x === y || x.startsWith(`${y}/`) || y.startsWith(`${x}/`));
 }
 
 /** The page the worker answers navigations with when the app renders on the server, as the CLI names it. */

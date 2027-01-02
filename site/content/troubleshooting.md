@@ -162,7 +162,7 @@ A warning from `vite build`. An [`assets`](configuration#assets) entry matched a
 
 ### `serviceWorker: the locale folder ... is also where the build puts the scripts and styles` {#service-worker-locale-folder}
 
-`vite build` stops before it writes a manifest. With [`i18n`](configuration#i18n), one locale sits at the root of the output (`subPath: ''`) and another locale's `subPath` is the build's `assetsDir`, `assets` by default, or a folder inside it. That folder would hold the first locale's scripts and the second locale's whole app, and each locale's manifest lists its own files only. Give the second locale another `subPath`. [Configuration](configuration#serviceworker)
+`vite build` fails once the browser build is written, and a locale handled before the one it stops at may already have its manifest. With [`i18n`](configuration#i18n), one locale's folder lies inside another's, as every folder does when a locale sits at the root of the output (`subPath: ''`), and it is the outer locale's `assetsDir` (`assets` by default), a folder inside it, or a folder that contains it. That folder would hold the outer locale's scripts and the inner locale's whole app, and each locale's manifest lists its own files only. Give the inner locale another `subPath`. [Configuration](configuration#serviceworker)
 
 ### `serviceWorker needs @angular/service-worker installed` {#service-worker-package}
 

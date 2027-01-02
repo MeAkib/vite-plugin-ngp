@@ -170,6 +170,23 @@ test('a locale at the root of the outDir lists its own files, not the other loca
     build(root, {i18n: shared, serviceWorker: 'ngsw-config.json'}),
     /serviceWorker: the locale folder assets is also where the build puts the scripts and styles of the locale in dist \(build\.assetsDir is assets\)/,
   );
+  // However the two are spelled, and when one lies inside the other.
+  for (const [assetsDir, subPath] of [['./static', 'static'], ['static//js', 'static/js'], ['static/js', 'static'], ['static', 'static/de']]) {
+    const i18n = {sourceLocale: {code: 'en-US', subPath: ''}, locales: {de: {translation: 'src/locale/messages.de.xlf', subPath}}};
+    await assert.rejects(
+      build(root, {i18n, serviceWorker: 'ngsw-config.json'}, {config: {build: {assetsDir}}}),
+      /serviceWorker: the locale folder \S+ is also where the build puts the scripts and styles/,
+      `assetsDir ${assetsDir}, subPath ${subPath}`,
+    );
+  }
+  // A folder beside the scripts' is fine, and so are scripts at the root of the output.
+  for (const [assetsDir, subPath] of [['static', 'de'], ['', 'de']]) {
+    const i18n = {sourceLocale: {code: 'en-US', subPath: ''}, locales: {de: {translation: 'src/locale/messages.de.xlf', subPath}}};
+    await build(root, {i18n, serviceWorker: 'ngsw-config.json'}, {config: {build: {assetsDir}}});
+    const own = await readManifest(dist, '/');
+    assert.ok(Object.keys(own.hashTable).some((url) => /index-[\w-]{8}\.js$/.test(url)), `the root locale's entry chunk is listed with assetsDir '${assetsDir}'`);
+    assert.deepEqual(Object.keys(own.hashTable).filter((url) => url.startsWith('/de/')), []);
+  }
 });
 
 test('with ssr, the manifest lists the prerendered pages, and navigations get the page the browser build wrote', async () => {
