@@ -124,6 +124,15 @@ test('a server sends every file the manifest lists, with the hash it lists, unde
   }
 });
 
+test('a full URL as the base counts for its path', async () => {
+  const root = await fixture('assets-app', 'url-base');
+  await build(root, {assets, serviceWorker: 'ngsw-config.json'}, {config: {base: 'https://example.org/app/'}});
+  // The worker's URLs are paths on its own origin: `/app/`, where the page asks for its files.
+  const manifest = await readManifest(path.join(root, 'dist'), '/app/');
+  assert.equal(manifest.index, '/app/index.html');
+  assert.match(await fs.readFile(path.join(root, 'dist/index.html'), 'utf8'), /src="https:\/\/example\.org\/app\/assets\/index-/);
+});
+
 test('with i18n, each locale folder gets a manifest with the locale\'s base href', async () => {
   const root = await fixture('assets-app', 'i18n');
   const i18n = {sourceLocale: 'en-US', locales: {de: 'src/locale/messages.de.xlf'}};
@@ -137,6 +146,23 @@ test('with i18n, each locale folder gets a manifest with the locale\'s base href
     assert.match(await fs.readFile(path.join(dir, 'index.html'), 'utf8'), new RegExp(`<html lang="${locale}">`));
   }
   await assert.rejects(fs.access(path.join(root, 'dist/ngsw.json')), 'no manifest above the locale folders');
+});
+
+test('a locale at the root of the outDir lists its own files, not the other locales\'', async () => {
+  const root = await fixture('assets-app', 'i18n-root', everything);
+  const i18n = {sourceLocale: {code: 'en-US', subPath: ''}, locales: {de: 'src/locale/messages.de.xlf'}};
+  const dist = path.join(root, 'dist');
+  const check = async () => {
+    const own = await readManifest(dist, '/');
+    assert.deepEqual(Object.keys(own.hashTable).filter((url) => url.startsWith('/de/')), [], 'nothing of de in the root manifest');
+    const de = await readManifest(path.join(dist, 'de'), '/de/');
+    assert.ok(Object.keys(de.hashTable).includes('/de/index.html'));
+  };
+  await build(root, {assets, i18n, serviceWorker: 'ngsw-config.json'});
+  await check();
+  // Into the same folder: the root manifest is written before de's, whose old manifest is there.
+  await build(root, {assets, i18n, serviceWorker: 'ngsw-config.json'}, {config: {build: {emptyOutDir: false}}});
+  await check();
 });
 
 test('with ssr, the manifest lists the prerendered pages, and navigations get the page the browser build wrote', async () => {
@@ -174,7 +200,7 @@ test('the manifest and the worker scripts are never listed, though they are on d
   await readManifest(path.join(kept, 'dist'), '/');
 });
 
-test('vite build --watch writes the manifest again on each rebuild', async () => {
+test('vite build --watch writes the manifest again on each rebuild, and after an edit to ngsw-config.json', async () => {
   const root = await fixture('assets-app', 'watch');
   const dist = path.join(root, 'dist');
   const builder = await createBuilder({
@@ -205,6 +231,15 @@ test('vite build --watch writes the manifest again on each rebuild', async () =>
     await fs.writeFile(app, (await fs.readFile(app, 'utf8')).replace('alt="logo"', 'alt="edited"'));
     const second = await settled(first.chunk);
     assert.notEqual(second.manifest.hashTable['/index.html'], undefined);
+
+    // An edit to ngsw-config.json alone builds again: no module imports it.
+    await fs.writeFile(path.join(root, 'ngsw-config.json'), JSON.stringify({...ngswConfig, appData: {edited: true}}));
+    let appData;
+    for (let i = 0; i < 200 && !appData?.edited; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      appData = await fs.readFile(path.join(dist, 'ngsw.json'), 'utf8').then((text) => JSON.parse(text).appData, () => undefined);
+    }
+    assert.deepEqual(appData, {edited: true}, 'the manifest has the edited config');
   } finally {
     await watcher.close();
   }
@@ -213,8 +248,18 @@ test('vite build --watch writes the manifest again on each rebuild', async () =>
 test('the config file has to exist and hold an object, and the option a path or false', async () => {
   const root = await fixture('assets-app', 'errors');
   await assert.rejects(build(root, {serviceWorker: 'missing.json'}), /serviceWorker: missing\.json doesn't exist\. The path is relative to Vite's root\./);
+  // A folder exists, so the message mustn't say it doesn't.
+  await assert.rejects(build(root, {serviceWorker: 'src'}), /serviceWorker: src can't be read: EISDIR/);
   await fs.writeFile(path.join(root, 'ngsw-config.json'), '[]');
   await assert.rejects(build(root, {serviceWorker: 'ngsw-config.json'}), /ngsw-config\.json has to hold a JSON object/);
+  // A build whose page isn't index.html has no page for the worker to answer navigations with.
+  await fs.writeFile(path.join(root, 'ngsw-config.json'), JSON.stringify(ngswConfig));
+  await fs.rename(path.join(root, 'index.html'), path.join(root, 'home.html'));
+  await assert.rejects(
+    build(root, {serviceWorker: 'ngsw-config.json'}, {config: {build: {rolldownOptions: {input: path.join(root, 'home.html')}}}}),
+    /serviceWorker: the build wrote no index\.html into dist/,
+  );
+  await fs.rename(path.join(root, 'home.html'), path.join(root, 'index.html'));
   for (const value of [42, '', true]) {
     assert.throws(() => ngp({toolchain, serviceWorker: value}), /serviceWorker has to be the path to ngsw-config\.json, or false/);
   }

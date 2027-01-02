@@ -67,6 +67,13 @@ export function serviceWorkerPlugin(configFile: string, ssr: boolean, i18n: () =
     // Not while extracting i18n messages: that build writes nothing.
     apply: (_config, env) => env.command === 'build' && process.env[EXTRACT_ENV] !== '1',
 
+    // No module imports the config, so `vite build --watch` wouldn't build again on an edit to it.
+    buildStart() {
+      if (this.environment.name === 'client') {
+        this.addWatchFile(path.resolve(this.environment.config.root, configFile));
+      }
+    },
+
     writeBundle: {
       order: 'post',
       async handler(output) {
@@ -87,12 +94,25 @@ export function serviceWorkerPlugin(configFile: string, ssr: boolean, i18n: () =
           : [{dir: outDir, baseHref: joinBaseHref(base, '')}];
         for (const {dir, baseHref} of targets) {
           if (!fs.existsSync(path.join(dir, 'index.html'))) {
-            continue;
+            // After the server build there's nothing to add to a folder the browser build didn't
+            // write this time. After the browser build the page has to be there: the worker
+            // answers navigations with it.
+            if (!browser) {
+              continue;
+            }
+            throw new Error(
+              `[vite-plugin-ngp] serviceWorker: the build wrote no index.html into ${path.relative(root, dir) || '.'}. ` +
+                `The worker answers navigations with that page, so the build's page has to be index.html.` +
+                seeTroubleshooting('service-worker-index'),
+            );
           }
           if (ssr && browser) {
             await fs.promises.copyFile(path.join(dir, 'index.html'), path.join(dir, CSR_INDEX));
           }
-          const manifest = await new Generator(diskFilesystem(dir), baseHref).process({...ngswConfig, index});
+          // A locale at the root of the outDir (`subPath: ''`) has the other locales' folders
+          // inside its own. They aren't its files: the CLI lists each locale's own output.
+          const others = targets.filter((target) => target.dir !== dir).map((target) => target.dir);
+          const manifest = await new Generator(diskFilesystem(dir, others), baseHref).process({...ngswConfig, index});
           await fs.promises.writeFile(path.join(dir, 'ngsw.json'), JSON.stringify(manifest, null, 2));
           // The CLI copies the safety worker under both names: `worker-basic.min.js` is the one
           // older versions registered.
@@ -116,9 +136,11 @@ function readConfig(file: string, root: string): Record<string, unknown> {
   let text: string;
   try {
     text = fs.readFileSync(file, 'utf8');
-  } catch {
+  } catch (error) {
+    const missing = (error as NodeJS.ErrnoException).code === 'ENOENT';
     throw new Error(
-      `[vite-plugin-ngp] serviceWorker: ${path.relative(root, file) || file} doesn't exist. The path is relative to Vite's root.` +
+      `[vite-plugin-ngp] serviceWorker: ${path.relative(root, file) || file} ` +
+        (missing ? `doesn't exist. The path is relative to Vite's root.` : `can't be read: ${(error as Error).message}`) +
         seeTroubleshooting('service-worker-config'),
     );
   }
@@ -152,8 +174,11 @@ async function loadServiceWorker(root: string): Promise<{Generator: GeneratorCla
   return {Generator, workerDir: path.dirname(worker)};
 }
 
-/** The browser folder as the generator reads it: URLs from `/`, and each file's SHA-1, as the CLI hashes it. */
-function diskFilesystem(base: string): GeneratorFilesystem {
+/**
+ * The browser folder as the generator reads it: URLs from `/`, and each file's SHA-1, as the CLI
+ * hashes it. `skip` names folders inside it that belong to another manifest.
+ */
+function diskFilesystem(base: string, skip: string[]): GeneratorFilesystem {
   const list = async (dir: string): Promise<string[]> => {
     const files: string[] = [];
     // The generator lists `/`, which arrives here as `base` with a separator at its end, so the
@@ -162,7 +187,9 @@ function diskFilesystem(base: string): GeneratorFilesystem {
     for (const entry of await fs.promises.readdir(dir, {withFileTypes: true})) {
       const file = path.join(dir, entry.name);
       if (entry.isDirectory()) {
-        files.push(...(await list(file)));
+        if (!skip.some((other) => path.relative(other, file) === '')) {
+          files.push(...(await list(file)));
+        }
       } else if (entry.isFile() && !(top && WRITTEN.includes(entry.name))) {
         files.push('/' + path.relative(base, file).split(path.sep).join('/'));
       }
@@ -178,8 +205,13 @@ function diskFilesystem(base: string): GeneratorFilesystem {
   };
 }
 
-/** `base` and a locale folder as an absolute base href with a trailing slash: `/`, `/app/fr/`. */
+/**
+ * `base` and a locale folder as an absolute base href with a trailing slash: `/`, `/app/fr/`.
+ * The worker's URLs are paths on the origin it's served from, so a full URL counts for its path
+ * (`https://example.org/app/` is `/app/`), and a relative base for `/`.
+ */
 function joinBaseHref(base: string, folder: string): string {
-  const absolute = base.startsWith('/') ? (base.endsWith('/') ? base : `${base}/`) : '/';
+  const pathname = /^(?:[a-z][a-z\d+.-]*:)?\/\//i.test(base) ? new URL(base, 'http://localhost').pathname : base;
+  const absolute = pathname.startsWith('/') ? (pathname.endsWith('/') ? pathname : `${pathname}/`) : '/';
   return folder ? `${absolute}${folder}/` : absolute;
 }

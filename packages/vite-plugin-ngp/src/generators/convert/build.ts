@@ -251,18 +251,21 @@ function layers(configuration: string | undefined): string[] {
 }
 
 /**
- * `serviceWorker` as the builder reads it: the application builder's path, or browser-esbuild's
- * `true` with `ngswConfigPath`. Both are relative to the workspace root.
+ * `serviceWorker` as the builder reads it, relative to the workspace root. The application builder
+ * takes the path, and `true` as `src/ngsw-config.json`. browser-esbuild hands the application
+ * builder `ngswConfigPath` when `serviceWorker` is on, so without a path it builds no worker.
  */
 function serviceWorkerOf(host: Host, project: Project, options: Options, application: boolean, problems: Set<string>, notes: Set<string>): Ref | null {
   const said = options['serviceWorker'];
   if (!said) {
     return null;
   }
-  // Where each builder looks when `serviceWorker` is `true`.
-  const file = path.normalize(
-    typeof said === 'string' ? said : typeof options['ngswConfigPath'] === 'string' ? options['ngswConfigPath'] : application ? 'src/ngsw-config.json' : path.join(project.root, 'ngsw-config.json'),
-  );
+  const named = application ? (typeof said === 'string' ? said : 'src/ngsw-config.json') : options['ngswConfigPath'];
+  if (typeof named !== 'string') {
+    notes.add('`serviceWorker` is on without `ngswConfigPath`, and browser-esbuild builds no service worker then, so the Vite config has none. Set the plugin\'s `serviceWorker` to your ngsw-config.json if the app should have one');
+    return null;
+  }
+  const file = path.normalize(named);
   if (!host.isFile(file)) {
     problems.add(`it builds a service worker from ${file}, which isn't a file of the workspace`);
     return null;

@@ -360,19 +360,20 @@ The app registers the worker itself, as it does under `ng build`: `provideServic
 
 What goes in the manifest follows `@angular/build` 22.4.0-next.1:
 
-- **Every file in the browser build that a glob matches,** hashed with SHA-1. That includes the files [`assets`](configuration#assets) copies and, with [`ssr`](configuration#ssr), the pages prerendering writes. The worker's own files and `ngsw.json` aren't listed.
-- **The URLs start at Vite's `base`.** With `base: '/app/'` every URL starts with `/app/`. A relative `base` such as `./` gives `/`, since the manifest needs the path the app is served from.
+- **Every file in the browser build that a glob matches,** hashed with SHA-1. That includes the files [`assets`](configuration#assets) copies and, with [`ssr`](configuration#ssr), the pages prerendering writes. The worker's own files and `ngsw.json` aren't listed. A file left from an earlier build is, in a folder the build doesn't empty (`build.emptyOutDir: false`): the plugin lists what's on disk, where `ng build` lists what the build wrote.
+- **The URLs start at Vite's `base`.** With `base: '/app/'` every URL starts with `/app/`. A relative `base` such as `./` gives `/`, since the manifest needs the path the app is served from. A full URL counts for its path: `https://example.org/app/` gives `/app/`. With a `base` on another origin, such as a CDN, the manifest names paths on the worker's own origin, where the files aren't. Nobody tried that.
 - **`index` is the build's page,** whatever the config says, as in the CLI: `index.html`, or with `ssr` `index.csr.html`. That's a copy of the browser build's page from before prerendering, which can write the `/` route over `index.html`. The worker answers navigations with it.
-- **With [`i18n`](configuration#i18n) each locale's folder gets its own manifest and worker,** with the locale's path in every URL, as `ng build --localize` writes them.
+- **With [`i18n`](configuration#i18n) each locale's folder gets its own manifest and worker,** with the locale's path in every URL, as `ng build --localize` writes them. A locale at the root of the output (`subPath: ''`) lists its own files, not the other locales' folders.
 
-The manifest is written once the browser build is on disk, and with `ssr` again once prerendering is done. Each rebuild of `vite build --watch` writes it again. The dev server writes none, and the option does nothing under Vitest or in a [library build](configuration#library).
+The manifest is written once the browser build is on disk, and with `ssr` again once prerendering is done. Each rebuild of `vite build --watch` writes it again, and an edit to `ngsw-config.json` starts one. The dev server writes none, and the option does nothing under Vitest or in a [library build](configuration#library).
 
-What was checked: the repo's tests build an app with each of the four cases above, compare every hash in the manifest with the file on disk and with what `vite preview` sends, and rebuild in watch mode. In Chromium, the worker from one of those builds installed, reported `Driver state: NORMAL`, and the app loaded with the server stopped.
+What was checked: the repo's tests build an app with each of the four cases above and compare every hash in the manifest with the file on disk. For the build under `base: '/app/'` they also compare each with what `vite preview` sends. They rebuild in watch mode, after an edit to a source file and after one to `ngsw-config.json`. In Chromium, the worker from one of those builds installed, reported `Driver state: NORMAL`, and the app loaded with the server stopped.
 
-Two differences from `ng build` and one limit:
+Two differences from `ng build` and two limits:
 
 - **The page keeps its `modulepreload` links.** With a service worker, `ng build` stops adding them by default. Vite adds them whatever this option says: set Vite's `build.modulePreload: false` to match. Nobody measured which loads faster with a worker.
 - **`ngsw.json`'s `timestamp` changes on every build**, as it does under the CLI, so two builds of the same code don't give the same file.
+- **The build's page has to be `index.html`.** The worker answers navigations with it, so a build whose only page has another name stops with an error.
 - **Not tried on Windows.** The tests run on Linux in CI and ran on macOS when the option was written. CI's Windows job doesn't run them.
 
 ### `polyfills`

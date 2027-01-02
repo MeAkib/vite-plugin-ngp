@@ -2203,15 +2203,28 @@ test('build: `serviceWorker` names the same ngsw-config.json, in each configurat
   assert.equal(viteConfig(text, 'production', '/ws/projects/app').plugins.serviceWorker, 'ngsw-config.json');
   assert.equal(viteConfig(text, 'development', '/ws/projects/app').plugins.serviceWorker, false);
 
-  // browser-esbuild's `true` reads `ngswConfigPath`, else ngsw-config.json in the project's folder.
-  for (const [options, file] of [[{serviceWorker: true, ngswConfigPath: 'config/ngsw.json'}, 'config/ngsw.json'], [{serviceWorker: true}, 'ngsw-config.json']]) {
-    const esbuild = ngApp({options, configurations: {production: {}}, files: {[file]: {index: '/index.html', assetGroups: []}}});
-    esbuild.write('angular.json', esbuild.read('angular.json').replace('@angular/build:application', '@angular-devkit/build-angular:browser-esbuild').replace('"browser":', '"main":'));
-    const converted = build(esbuild, 'angular');
-    assert.equal(converted.converted, 1, converted.lines.join('\n'));
-    assert.doesNotMatch(converted.lines.join('\n'), /match nothing Vite builds/);
-    assert.equal(viteConfig(esbuild.read('vite.config.mts')).plugins.serviceWorker, file);
-  }
+  // browser-esbuild's `true` reads `ngswConfigPath`.
+  const toEsbuild = (host) => host.write('angular.json', host.read('angular.json').replace('@angular/build:application', '@angular-devkit/build-angular:browser-esbuild').replace('"browser":', '"main":'));
+  const esbuild = ngApp({options: {serviceWorker: true, ngswConfigPath: 'config/ngsw.json'}, configurations: {production: {}}, files: {'config/ngsw.json': {index: '/index.html', assetGroups: []}}});
+  toEsbuild(esbuild);
+  const converted = build(esbuild, 'angular');
+  assert.equal(converted.converted, 1, converted.lines.join('\n'));
+  assert.doesNotMatch(converted.lines.join('\n'), /match nothing Vite builds/);
+  assert.equal(viteConfig(esbuild.read('vite.config.mts')).plugins.serviceWorker, 'config/ngsw.json');
+
+  // Without a path it hands the application builder no config, and no worker is built, though
+  // an ngsw-config.json sits in the project's folder.
+  const pathless = ngApp({options: {serviceWorker: true}, configurations: {production: {}}, files: {'ngsw-config.json': {index: '/index.html', assetGroups: []}}});
+  toEsbuild(pathless);
+  const off = build(pathless, 'angular');
+  assert.equal(off.converted, 1, off.lines.join('\n'));
+  assert.match(off.lines.join('\n'), /`serviceWorker` is on without `ngswConfigPath`, and browser-esbuild builds no service worker then/);
+  assert.equal(viteConfig(pathless.read('vite.config.mts')).plugins.serviceWorker, undefined);
+
+  // The application builder's `true` is src/ngsw-config.json, from the workspace root.
+  const implied = ngApp({options: {serviceWorker: true}, configurations: {production: {}}, files: {'src/ngsw-config.json': {index: '/index.html', assetGroups: []}}});
+  assert.equal(build(implied, 'angular').converted, 1);
+  assert.equal(viteConfig(implied.read('vite.config.mts')).plugins.serviceWorker, 'src/ngsw-config.json');
 });
 
 test('build: classic scripts are copied for the page to load, and `deployUrl` goes in front of what the build names', () => {

@@ -152,9 +152,13 @@ A warning, from `vite build` and when the dev server starts. An [`assets`](confi
 
 A warning from `vite build`. An [`assets`](configuration#assets) entry matched a file whose output path is one of the build's own files, such as `index.html` or a chunk, and the build's file was kept. Change the entry's `output`, or leave the file out with `ignore`. The dev server doesn't know what a build would write, so there the copied file is the one served. [Configuration](configuration#assets)
 
-### `serviceWorker: ... doesn't exist`, `isn't valid JSON`, `has to hold a JSON object` {#service-worker-config}
+### `serviceWorker: ... doesn't exist`, `can't be read`, `isn't valid JSON`, `has to hold a JSON object` {#service-worker-config}
 
-`vite build` stops before it writes the manifest. The [`serviceWorker`](configuration#serviceworker) option names `ngsw-config.json` relative to Vite's root, not the workspace root as angular.json does: with `root: 'apps/shop'`, `apps/shop/ngsw-config.json` is `ngsw-config.json`. The file has to be a JSON object, the one `ng add @angular/pwa` writes. When the plugin stops because the option itself is wrong, the message says `serviceWorker has to be the path to ngsw-config.json, or false`: the older builder's `serviceWorker: true` with `ngswConfigPath` becomes the path `ngswConfigPath` named. [Configuration](configuration#serviceworker)
+`vite build` stops before it writes the manifest. The [`serviceWorker`](configuration#serviceworker) option names `ngsw-config.json` relative to Vite's root, not the workspace root as angular.json does: with `root: 'apps/shop'`, `apps/shop/ngsw-config.json` is `ngsw-config.json`. The file has to be a JSON object, the one `ng add @angular/pwa` writes. `can't be read` comes with the system's own error, such as `EISDIR` when the path names a folder. When the plugin stops because the option itself is wrong, the message says `serviceWorker has to be the path to ngsw-config.json, or false`: the older builder's `serviceWorker: true` with `ngswConfigPath` becomes the path `ngswConfigPath` named. [Configuration](configuration#serviceworker)
+
+### `serviceWorker: the build wrote no index.html into ...` {#service-worker-index}
+
+`vite build` stops after the browser build. The manifest names the page the worker answers navigations with, and the plugin sets it to `index.html`, as the CLI sets it to the build's page. A build whose input is another page, such as `home.html` in `build.rolldownOptions.input`, writes no `index.html`. Name the page `index.html`, or leave [`serviceWorker`](configuration#serviceworker) off for that build. [Configuration](configuration#serviceworker)
 
 ### `serviceWorker needs @angular/service-worker installed` {#service-worker-package}
 
